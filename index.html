@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تجربة قاعدة البيانات</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 600px;
+            padding: 30px;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 25px;
+            font-size: 14px;
+        }
+        .input-area {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        button {
+            padding: 12px 25px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #5568d3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .messages {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            border-radius: 10px;
+            padding: 15px;
+            background: #fafafa;
+        }
+        .message {
+            background: white;
+            padding: 12px 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .message-text {
+            color: #333;
+            font-size: 15px;
+        }
+        .message-time {
+            color: #999;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .status {
+            text-align: center;
+            padding: 10px;
+            color: #667eea;
+            font-size: 14px;
+        }
+        .empty {
+            text-align: center;
+            color: #999;
+            padding: 30px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📝 لوحة الرسائل المباشرة</h1>
+        <p class="subtitle">اكتب أي شيء وسيظهر مباشرة لكل من يفتح الموقع</p>
+
+        <div class="input-area">
+            <input type="text" id="messageInput" placeholder="اكتب رسالتك هنا..." autocomplete="off">
+            <button id="sendBtn" onclick="sendMessage()">إرسال</button>
+        </div>
+
+        <div class="status" id="status">جاري الاتصال...</div>
+
+        <div class="messages" id="messages">
+            <div class="empty">لا توجد رسائل بعد. كن أول من يكتب!</div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAOSyB_8vEca5qdFNYYpkZqfb0X0ftaGaY",
+            authDomain: "slm-bz.firebaseapp.com",
+            projectId: "slm-bz",
+            storageBucket: "slm-bz.firebasestorage.app",
+            messagingSenderId: "13675800857",
+            appId: "1:13675800857:web:109b646eea17ea5e3efd88",
+            measurementId: "G-RJ35VBGPH1"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const messagesRef = collection(db, "messages");
+        const messagesQuery = query(messagesRef, orderBy("timestamp", "desc"));
+
+        const statusEl = document.getElementById("status");
+        const messagesEl = document.getElementById("messages");
+        const inputEl = document.getElementById("messageInput");
+        const sendBtn = document.getElementById("sendBtn");
+
+        // Listen for messages in real-time
+        onSnapshot(messagesQuery, (snapshot) => {
+            statusEl.textContent = "✅ متصل بقاعدة البيانات";
+
+            if (snapshot.empty) {
+                messagesEl.innerHTML = '<div class="empty">لا توجد رسائل بعد. كن أول من يكتب!</div>';
+                return;
+            }
+
+            messagesEl.innerHTML = "";
+            snapshot.forEach((doc) => {
+                const data = doc.data();
+                const msgDiv = document.createElement("div");
+                msgDiv.className = "message";
+
+                const time = data.timestamp?.toDate ? data.timestamp.toDate().toLocaleString("ar-SA") : "الآن";
+
+                msgDiv.innerHTML = `
+                    <span class="message-text">${escapeHtml(data.text || "")}</span>
+                    <span class="message-time">${time}</span>
+                `;
+                messagesEl.appendChild(msgDiv);
+            });
+        }, (error) => {
+            statusEl.textContent = "❌ خطأ في الاتصال: " + error.message;
+            console.error(error);
+        });
+
+        // Send message
+        window.sendMessage = async function() {
+            const text = inputEl.value.trim();
+            if (!text) return;
+
+            sendBtn.disabled = true;
+            sendBtn.textContent = "جاري الإرسال...";
+
+            try {
+                await addDoc(messagesRef, {
+                    text: text,
+                    timestamp: serverTimestamp()
+                });
+                inputEl.value = "";
+            } catch (error) {
+                alert("خطأ في الإرسال: " + error.message);
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.textContent = "إرسال";
+            }
+        };
+
+        // Send on Enter key
+        inputEl.addEventListener("keypress", (e) => {
+            if (e.key === "Enter") sendMessage();
+        });
+
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
